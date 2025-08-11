@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Khmer Local Products</title>
+    
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Barcode Scanner Library -->
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+
+    <!-- Leaflet Map Library -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <style>
+        /* Custom styles for the application */
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Custom scrollbar for a cleaner look */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+
+        /* Animation for page transitions */
+        .page-enter {
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        /* Custom button styles */
+        .btn-primary {
+            @apply bg-red-700 text-white font-semibold py-2 px-4 rounded-lg shadow-md hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-opacity-75 transition-all duration-200;
+        }
+        
+        .btn-secondary {
+            @apply bg-gray-200 text-gray-800 font-semibold py-2 px-4 rounded-lg hover:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-opacity-75 transition-all duration-200;
+        }
+
+        /* Style for the floating action button (FAB) */
+        .fab {
+            @apply fixed bottom-20 right-6 bg-amber-500 text-white p-4 rounded-full shadow-lg hover:bg-amber-600 transition-transform transform hover:scale-110 z-30;
+        }
+        
+        /* Modal Styles */
+        .modal-overlay {
+            @apply fixed inset-0 bg-black bg-opacity-75 flex flex-col justify-center items-center z-50 p-4;
+        }
+        
+        #qr-reader {
+            width: 90vw;
+            max-width: 500px;
+            background: black;
+            border: 4px solid #dc2626;
+            border-radius: 8px;
+        }
+
+        /* Leaflet popup customization */
+        .leaflet-popup-content-wrapper {
+            border-radius: 8px;
+        }
+        
+        /* Loading Spinner */
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-top-color: #fff;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+
+    <div id="app" class="max-w-md mx-auto bg-white shadow-2xl min-h-screen">
+        <!-- Main content will be rendered here by JavaScript -->
+    </div>
+
+    <!-- Scanner Modal Structure -->
+    <div id="scanner-modal" class="hidden modal-overlay">
+        <div id="qr-reader"></div>
+        <button id="close-scanner-btn" class="btn-primary mt-4">Close Scanner</button>
+    </div>
+
+    <!-- Permission Denied Modal -->
+    <div id="permission-modal" class="hidden modal-overlay">
+        <div class="bg-white p-6 rounded-lg shadow-xl text-center max-w-sm">
+            <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100 mb-4">
+                <svg class="h-6 w-6 text-red-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+            </div>
+            <h3 class="text-xl font-bold text-gray-900 mb-2">Camera Access Denied</h3>
+            <p class="text-gray-600 mb-4">To scan barcodes, this app needs your permission to use the camera. Please allow camera access in your browser's settings or address bar, then try again.</p>
+            <button id="close-permission-btn" class="btn-primary w-full">I Understand</button>
+        </div>
+    </div>
+
+    <!-- Gemini Loading Modal -->
+    <div id="loading-modal" class="hidden modal-overlay">
+        <div class="spinner"></div>
+        <p class="text-white mt-4 text-lg">✨ Thinking...</p>
+    </div>
+
+    <!-- Gemini Result Modal -->
+    <div id="gemini-result-modal" class="hidden modal-overlay">
+        <div class="bg-white p-6 rounded-lg shadow-xl max-w-sm w-full max-h-[80vh] overflow-y-auto">
+            <h3 id="gemini-result-title" class="text-xl font-bold text-gray-900 mb-4"></h3>
+            <div id="gemini-result-content" class="text-gray-700 space-y-4"></div>
+            <button id="close-gemini-result-btn" class="btn-primary w-full mt-6">Close</button>
+        </div>
+    </div>
+
+
+    <script>
+        // --- MOCK DATA ---
+        const initialProducts = [
+            { id: 1, name: 'Kampot Pepper', category: 'Spices', barcode: '884000000001', description: 'World-renowned for its complex flavor, Kampot Pepper boasts a unique aroma that is both strong and delicate.', imageUrl: 'https://placehold.co/400x400/a16207/FFFFFF?text=Kampot+Pepper', stores: [{ name: 'The Pepper Shop', address: 'Street 136, Phnom Penh', lat: 11.5683, lng: 104.9246 }, { name: 'Local Market Stall 5', address: 'Central Market, Phnom Penh', lat: 11.5721, lng: 104.9221 }, { name: 'Gourmet Garden', address: 'BKK1, Phnom Penh', lat: 11.5530, lng: 104.9215 }] },
+            { id: 2, name: 'Palm Sugar', category: 'Sweeteners', barcode: '884000000002', description: 'An unrefined natural sweetener harvested from the sap of palm trees. It has a rich, caramel-like flavor.', imageUrl: 'https://placehold.co/400x400/d4a276/FFFFFF?text=Palm+Sugar', stores: [{ name: 'Khmer Sweets & Treats', address: 'Street 240, Phnom Penh', lat: 11.5602, lng: 104.9300 }, { name: 'Artisans Angkor', address: 'Street 13, Phnom Penh', lat: 11.5670, lng: 104.9265 }] },
+            { id: 3, name: 'Krama Scarf', category: 'Crafts', barcode: '884000000003', description: 'A traditional Cambodian garment with many uses, from a scarf and bandana to a baby carrier. Made from cotton.', imageUrl: 'https://placehold.co/400x400/991b1b/FFFFFF?text=Krama+Scarf', stores: [{ name: 'Russian Market Vendor #112', address: 'Toul Tom Poung, Phnom Penh', lat: 11.5432, lng: 104.9149 }, { name: 'Made in Cambodia Market', address: 'Riverside, Phnom Penh', lat: 11.5745, lng: 104.9310 }] },
+            { id: 4, name: 'Silver Box', category: 'Crafts', barcode: '884000000004', description: 'Handcrafted by skilled artisans, these ornate silver boxes are often used for storing betel nuts or as decorative pieces.', imageUrl: 'https://placehold.co/400x400/a8a29e/FFFFFF?text=Silver+Box', stores: [{ name: 'Artisans Angkor', address: 'Street 13, Phnom Penh', lat: 11.5670, lng: 104.9265 }] },
+            { id: 5, name: 'Fish Amok Paste', category: 'Food', barcode: '884000000005', description: 'A ready-to-use paste for making Cambodia\'s national dish, Fish Amok. A fragrant blend of lemongrass and spices.', imageUrl: 'https://placehold.co/400x400/f59e0b/FFFFFF?text=Amok+Paste', stores: [{ name: 'Lucky Supermarket', address: 'Sihanouk Blvd, Phnom Penh', lat: 11.5564, lng: 104.9154 }, { name: 'Thai Huot Market', address: 'Monivong Blvd, Phnom Penh', lat: 11.5501, lng: 104.9161 }] },
+            { id: 6, name: 'Mondulkiri Honey', category: 'Sweeteners', barcode: '884000000006', description: 'Wild and raw honey harvested from the forests of Mondulkiri province. Known for its unique floral notes.', imageUrl: 'https://placehold.co/400x400/facc15/FFFFFF?text=Mondulkiri+Honey', stores: [{ name: 'Natural Garden', address: 'Street 337, Phnom Penh', lat: 11.5698, lng: 104.8953 }] },
+            { id: 7, name: 'Rice Paper', category: 'Food', barcode: '884000000007', description: 'Thin, edible sheets made from rice flour, perfect for making fresh spring rolls (nime chow).', imageUrl: 'https://placehold.co/400x400/f1f5f9/000000?text=Rice+Paper', stores: [{ name: 'Any local grocery store', address: 'Everywhere, Phnom Penh', lat: 11.56, lng: 104.92 }] },
+            { id: 8, name: 'Woven Baskets', category: 'Crafts', barcode: '884000000008', description: 'Handwoven from rattan and bamboo, these baskets are both functional and beautiful, used for shopping or storage.', imageUrl: 'https://placehold.co/400x400/8c5a3b/FFFFFF?text=Woven+Baskets', stores: [{ name: 'Central Market', address: 'Central Market, Phnom Penh', lat: 11.5721, lng: 104.9221 }] },
+            { id: 9, name: 'Prahok', category: 'Food', barcode: '884000000009', description: 'A traditional fermented fish paste, essential to Khmer cuisine. It has a strong, pungent flavor.', imageUrl: 'https://placehold.co/400x400/78716c/FFFFFF?text=Prahok', stores: [{ name: 'Orussey Market', address: 'Street 182, Phnom Penh', lat: 11.5647, lng: 104.9146 }] },
+            { id: 10, name: 'Khmer Coffee Beans', category: 'Beverages', barcode: '884000000010', description: 'Locally grown coffee beans, often roasted with a touch of fat to create a unique, rich, and strong flavor profile.', imageUrl: 'https://placehold.co/400x400/4a2c2a/FFFFFF?text=Coffee+Beans', stores: [{ name: 'Feel Good Coffee', address: 'Street 136, Phnom Penh', lat: 11.5683, lng: 104.9246 }, { name: 'Brown Coffee', address: 'Street 57, Phnom Penh', lat: 11.5583, lng: 104.9231 }] },
+            { id: 11, name: 'Dried Durian', category: 'Snacks', barcode: '884000000011', description: 'The "king of fruits" preserved through drying. A chewy, sweet, and intensely flavored snack for the adventurous.', imageUrl: 'https://placehold.co/400x400/eab308/FFFFFF?text=Dried+Durian', stores: [{ name: 'Central Market Tourist Section', address: 'Central Market, Phnom Penh', lat: 11.5721, lng: 104.9221 }] },
+            { id: 12, name: 'Tamarind Sauce', category: 'Food', barcode: '884000000012', description: 'A sweet and sour sauce made from tamarind pulp, often used as a base for soups, marinades, and dipping sauces.', imageUrl: 'https://placehold.co/400x400/832727/FFFFFF?text=Tamarind+Sauce', stores: [{ name: 'Lucky Supermarket', address: 'Sihanouk Blvd, Phnom Penh', lat: 11.5564, lng: 104.9154 }] },
+            { id: 13, 'name': 'Lemongrass Tea', 'category': 'Beverages', 'barcode': '884000000013', 'description': 'A refreshing and aromatic herbal tea made from dried lemongrass stalks. Known for its calming properties.', 'imageUrl': 'https://placehold.co/400x400/a3bf6d/FFFFFF?text=Lemongrass+Tea', 'stores': [{'name': 'Bodia Spa', 'address': 'Street 178, Phnom Penh', 'lat': 11.5668, 'lng': 104.9289}]},
+            { id: 14, 'name': 'Lotus Silk', 'category': 'Crafts', 'barcode': '884000000014', 'description': 'An extremely rare and luxurious fabric woven from the fibers of lotus plant stems. Incredibly soft and breathable.', 'imageUrl': 'https://placehold.co/400x400/d8b4fe/FFFFFF?text=Lotus+Silk', 'stores': [{'name': 'Samatoa Lotus Textiles', 'address': 'Riverside, Phnom Penh', 'lat': 11.5750, 'lng': 104.9300}]},
+            { id: 15, 'name': 'Bamboo Rice (Kralan)', 'category': 'Food', 'barcode': '884000000015', 'description': 'Sticky rice mixed with coconut milk and beans, stuffed into a bamboo tube and roasted over a fire.', 'imageUrl': 'https://placehold.co/400x400/4d7c0f/FFFFFF?text=Bamboo+Rice', 'stores': [{'name': 'Street vendors near Wat Phnom', 'address': 'Norodom Blvd, Phnom Penh', 'lat': 11.5763, 'lng': 104.9235}]},
+            { id: 16, 'name': 'Stone Carvings', 'category': 'Crafts', 'barcode': '884000000016', 'description': 'Miniature replicas of Angkorian statues and reliefs, carved from sandstone by local artisans.', 'imageUrl': 'https://placehold.co/400x400/71717a/FFFFFF?text=Stone+Carvings', 'stores': [{'name': 'National Museum Gift Shop', 'address': 'Street 13, Phnom Penh', 'lat': 11.5660, 'lng': 104.9280}]},
+            { id: 17, 'name': 'Cashew Nuts', 'category': 'Snacks', 'barcode': '884000000017', 'description': 'Locally grown and roasted cashew nuts, often lightly salted. A crunchy and nutritious snack.', 'imageUrl': 'https://placehold.co/400x400/f3d1a0/FFFFFF?text=Cashew+Nuts', 'stores': [{'name': 'Local Markets', 'address': 'Everywhere, Phnom Penh', 'lat': 11.56, 'lng': 104.92}]},
+            { id: 18, 'name': 'Ginger Candy', 'category': 'Snacks', 'barcode': '884000000018', 'description': 'Chewy candy made from fresh ginger and sugar. Offers a spicy-sweet kick and is known to aid digestion.', 'imageUrl': 'https://placehold.co/400x400/fde047/FFFFFF?text=Ginger+Candy', 'stores': [{'name': 'Thai Huot Market', 'address': 'Monivong Blvd, Phnom Penh', 'lat': 11.5501, 'lng': 104.9161}]},
+            { id: 19, 'name': 'Coconut Oil', 'category': 'Beauty', 'barcode': '884000000019', 'description': 'Cold-pressed virgin coconut oil, perfect for skin and hair care. Natural and free from chemicals.', 'imageUrl': 'https://placehold.co/400x400/e2e8f0/000000?text=Coconut+Oil', 'stores': [{'name': 'Bodia Apothecary', 'address': 'Street 240, Phnom Penh', 'lat': 11.5602, 'lng': 104.9300}]},
+            { id: 20, 'name': 'Fish Sauce', 'category': 'Food', 'barcode': '884000000020', 'description': 'A staple condiment in Khmer cooking, this fermented fish sauce adds a savory, umami depth to dishes.', 'imageUrl': 'https://placehold.co/400x400/c27854/FFFFFF?text=Fish+Sauce', 'stores': [{'name': 'Every grocery store', 'address': 'Everywhere, Phnom Penh', 'lat': 11.56, 'lng': 104.92}]}
+        ];
+
+        // --- APPLICATION STATE ---
+        const appState = {
+            products: [...initialProducts],
+            currentPage: 'home',
+            selectedProductId: null,
+            searchTerm: '',
+            filterCategory: 'All',
+            sortBy: 'name',
+            user: {
+                name: 'Sokun Nhem',
+                email: 'sokun.n@example.com',
+                avatarUrl: 'https://placehold.co/100x100/e2e8f0/475569?text=SN'
+            }
+        };
+
+        // --- DOM ELEMENTS ---
+        const appContainer = document.getElementById('app');
+        const scannerModal = document.getElementById('scanner-modal');
+        const closeScannerBtn = document.getElementById('close-scanner-btn');
+        const permissionModal = document.getElementById('permission-modal');
+        const closePermissionBtn = document.getElementById('close-permission-btn');
+        const loadingModal = document.getElementById('loading-modal');
+        const geminiResultModal = document.getElementById('gemini-result-modal');
+        const closeGeminiResultBtn = document.getElementById('close-gemini-result-btn');
+
+        let html5QrcodeScanner = null;
+        let mapInstance = null;
+
+        // --- ICONS ---
+        const createIcon = (name, options = {}) => {
+            const { size = 24, color = 'currentColor', strokeWidth = 2, class: className = '' } = options;
+            const iconEl = document.createElement('span');
+            if (lucide.icons[name]) {
+                iconEl.innerHTML = lucide.icons[name].toSvg({
+                    width: size, height: size, color, 'stroke-width': strokeWidth, class: className
+                });
+                return iconEl.firstChild;
+            }
+            return document.createElement('span'); 
+        };
+        
+        // --- ROUTING / NAVIGATION ---
+        function navigateTo(page, params = {}) {
+            appState.currentPage = page;
+            if (params.productId) appState.selectedProductId = params.productId;
+            render();
+        }
+
+        // --- MODAL & SCANNER & GEMINI LOGIC ---
+        function showPermissionModal() {
+            permissionModal.classList.remove('hidden');
+            permissionModal.classList.add('flex');
+        }
+        function hidePermissionModal() {
+            permissionModal.classList.add('hidden');
+            permissionModal.classList.remove('flex');
+        }
+        closePermissionBtn.onclick = hidePermissionModal;
+
+        function showLoadingModal() {
+            loadingModal.classList.remove('hidden');
+            loadingModal.classList.add('flex');
+        }
+        function hideLoadingModal() {
+            loadingModal.classList.add('hidden');
+            loadingModal.classList.remove('flex');
+        }
+
+        function showGeminiResultModal(title, content) {
+            document.getElementById('gemini-result-title').textContent = title;
+            document.getElementById('gemini-result-content').innerHTML = content;
+            geminiResultModal.classList.remove('hidden');
+            geminiResultModal.classList.add('flex');
+        }
+        function hideGeminiResultModal() {
+            geminiResultModal.classList.add('hidden');
+            geminiResultModal.classList.remove('flex');
+        }
+        closeGeminiResultBtn.onclick = hideGeminiResultModal;
+
+        async function callGeminiAPI(prompt) {
+            showLoadingModal();
+            const apiKey = ""; // API key will be injected by the environment
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+            
+            const payload = {
+                contents: [{ role: "user", parts: [{ text: prompt }] }]
+            };
+
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API Error: ${response.statusText}`);
+                }
+
+                const result = await response.json();
+                hideLoadingModal();
+
+                if (result.candidates && result.candidates.length > 0) {
+                    return result.candidates[0].content.parts[0].text;
+                } else {
+                    return "Sorry, I couldn't generate a response. Please try again.";
+                }
+            } catch (error) {
+                console.error("Gemini API call failed:", error);
+                hideLoadingModal();
+                return "An error occurred while contacting the AI. Please check your connection and try again.";
+            }
+        }
+
+        function startScanner(onScanSuccess) {
+            scannerModal.classList.remove('hidden');
+            scannerModal.classList.add('flex');
+            try {
+                html5QrcodeScanner = new Html5Qrcode("qr-reader");
+                const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+                html5QrcodeScanner.start({ facingMode: "environment" }, config,
+                    (decodedText) => {
+                        stopScanner();
+                        onScanSuccess(decodedText);
+                    },
+                    () => {}
+                ).catch(() => {
+                    stopScanner();
+                    showPermissionModal();
+                });
+            } catch (err) {
+                 stopScanner();
+                 showPermissionModal();
+            }
+        }
+
+        function stopScanner() {
+            if (html5QrcodeScanner && html5QrcodeScanner.isScanning) {
+                html5QrcodeScanner.stop().catch((err) => console.error("Failed to stop scanner", err));
+            }
+            scannerModal.classList.add('hidden');
+            scannerModal.classList.remove('flex');
+        }
+        closeScannerBtn.onclick = stopScanner;
+
+        // --- RENDERING LOGIC ---
+        function render() {
+            if (mapInstance) {
+                mapInstance.remove();
+                mapInstance = null;
+            }
+            appContainer.innerHTML = '';
+            appContainer.className = 'max-w-md mx-auto bg-white shadow-2xl min-h-screen relative pb-20 page-enter';
+            
+            switch (appState.currentPage) {
+                case 'home': appContainer.appendChild(renderHomePage()); break;
+                case 'productDetail': appContainer.appendChild(renderProductDetailPage()); break;
+                case 'addProduct': appContainer.appendChild(renderAddProductPage()); break;
+                case 'profile': appContainer.appendChild(renderProfilePage()); break;
+            }
+            
+            if (appState.currentPage !== 'addProduct') {
+                appContainer.appendChild(renderBottomNav());
+            }
+            
+            lucide.createIcons();
+        }
+
+        // --- PAGE RENDERERS ---
+
+        function renderHomePage() {
+            const page = document.createElement('div');
+            
+            const header = document.createElement('header');
+            header.className = 'bg-red-700 text-white p-4 shadow-md sticky top-0 z-10';
+            header.innerHTML = `<h1 class="text-2xl font-bold text-center">ខ្មែរ Local Products</h1>`;
+            
+            const controls = document.createElement('div');
+            controls.className = 'p-4 bg-gray-50 border-b border-gray-200';
+            
+            const searchContainer = document.createElement('div');
+            searchContainer.className = 'relative mb-4';
+            const searchIcon = createIcon('search', { size: 20, class: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-400' });
+            const searchInput = document.createElement('input');
+            searchInput.type = 'text';
+            searchInput.id = 'main-search-input';
+            searchInput.placeholder = 'Search by name or barcode...';
+            searchInput.className = 'w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500';
+            searchInput.value = appState.searchTerm;
+            searchInput.oninput = (e) => {
+                appState.searchTerm = e.target.value;
+                render();
+            };
+            searchContainer.append(searchIcon, searchInput);
+
+            const filterRow = document.createElement('div');
+            filterRow.className = 'flex gap-2';
+
+            const categorySelect = document.createElement('select');
+            categorySelect.className = 'flex-grow bg-white border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500';
+            const categories = ['All', ...new Set(initialProducts.map(p => p.category))];
+            categories.forEach(cat => {
+                const option = document.createElement('option');
+                option.value = cat;
+                option.textContent = cat;
+                if (cat === appState.filterCategory) option.selected = true;
+                categorySelect.appendChild(option);
+            });
+            categorySelect.onchange = (e) => {
+                appState.filterCategory = e.target.value;
+                render();
+            };
+
+            const sortAZ = document.createElement('button');
+            sortAZ.className = `p-2 border rounded-lg ${appState.sortBy === 'name' ? 'bg-red-600 text-white border-red-600' : 'bg-white border-gray-300'}`;
+            sortAZ.title = "Sort Alphabetically";
+            sortAZ.appendChild(createIcon('arrow-down-a-z', {size: 20}));
+            sortAZ.onclick = () => { appState.sortBy = 'name'; render(); };
+
+            const sortBarcode = document.createElement('button');
+            sortBarcode.className = `p-2 border rounded-lg ${appState.sortBy === 'barcode' ? 'bg-red-600 text-white border-red-600' : 'bg-white border-gray-300'}`;
+            sortBarcode.title = "Sort by Barcode";
+            sortBarcode.appendChild(createIcon('barcode', {size: 20}));
+            sortBarcode.onclick = () => { appState.sortBy = 'barcode'; render(); };
+
+            filterRow.append(categorySelect, sortAZ, sortBarcode);
+            controls.append(searchContainer, filterRow);
+
+            const productGrid = document.createElement('div');
+            productGrid.className = 'grid grid-cols-2 gap-4 p-4';
+            
+            const filteredProducts = appState.products
+                .filter(p => appState.filterCategory === 'All' || p.category === appState.filterCategory)
+                .filter(p => p.name.toLowerCase().includes(appState.searchTerm.toLowerCase()) || p.barcode.includes(appState.searchTerm))
+                .sort((a, b) => {
+                    if (appState.sortBy === 'barcode') return a.barcode.localeCompare(b.barcode);
+                    return a.name.localeCompare(b.name);
+                });
+
+            if (filteredProducts.length === 0) {
+                productGrid.innerHTML = `<p class="col-span-2 text-center text-gray-500 mt-8">No products found. Try adjusting your search.</p>`;
+            } else {
+                filteredProducts.forEach(product => {
+                    const card = document.createElement('div');
+                    card.className = 'bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden transform hover:scale-105 transition-transform duration-200 cursor-pointer';
+                    card.onclick = () => navigateTo('productDetail', { productId: product.id });
+                    card.innerHTML = `
+                        <img src="${product.imageUrl}" alt="${product.name}" class="w-full h-32 object-cover">
+                        <div class="p-3">
+                            <h3 class="font-semibold text-gray-800 truncate">${product.name}</h3>
+                            <p class="text-sm text-gray-500">${product.category}</p>
+                        </div>
+                    `;
+                    productGrid.appendChild(card);
+                });
+            }
+
+            const fab = document.createElement('button');
+            fab.className = 'fab';
+            fab.title = "Register a new product";
+            fab.appendChild(createIcon('plus', { size: 28, color: 'white' }));
+            fab.onclick = () => navigateTo('addProduct');
+
+            page.append(header, controls, productGrid, fab);
+            return page;
+        }
+
+        function renderProductDetailPage() {
+            const page = document.createElement('div');
+            const product = appState.products.find(p => p.id === appState.selectedProductId);
+
+            if (!product) {
+                page.innerHTML = `<p class="text-center p-8 text-red-500">Product not found.</p>`;
+                const backButton = document.createElement('button');
+                backButton.className = 'btn-secondary mx-auto block';
+                backButton.textContent = 'Go Back';
+                backButton.onclick = () => navigateTo('home');
+                page.appendChild(backButton);
+                return page;
+            }
+
+            const header = document.createElement('header');
+            header.className = 'p-4 flex items-center gap-4 bg-white border-b sticky top-0 z-10';
+            const backButton = document.createElement('button');
+            backButton.appendChild(createIcon('arrow-left', {size: 24}));
+            backButton.onclick = () => navigateTo('home');
+            const title = document.createElement('h1');
+            title.className = 'text-xl font-bold text-gray-800';
+            title.textContent = product.name;
+            header.append(backButton, title);
+
+            const content = document.createElement('div');
+            content.className = 'p-4';
+            let geminiButtonHTML = '';
+            const foodCategories = ['Spices', 'Sweeteners', 'Food', 'Snacks', 'Beverages'];
+            if (foodCategories.includes(product.category)) {
+                geminiButtonHTML = `<button id="recipe-btn" class="btn-primary w-full mt-4 flex items-center justify-center gap-2">✨ Get Recipe Ideas</button>`;
+            }
+
+            content.innerHTML = `
+                <div class="mb-4">
+                    <img src="${product.imageUrl}" alt="${product.name}" class="w-full h-64 object-cover rounded-lg shadow-md">
+                </div>
+                <div class="flex justify-between items-center mb-2">
+                    <span class="text-sm bg-red-100 text-red-800 font-medium px-3 py-1 rounded-full">${product.category}</span>
+                    <div class="flex items-center gap-2 text-gray-500">
+                        ${createIcon('barcode', {size: 20}).outerHTML}
+                        <span class="text-sm font-mono">${product.barcode}</span>
+                    </div>
+                </div>
+                <p class="text-gray-600 mt-4">${product.description}</p>
+                ${geminiButtonHTML}
+            `;
+            
+            const storesSection = document.createElement('div');
+            storesSection.className = 'mt-6';
+            storesSection.innerHTML = `<h2 class="text-lg font-semibold text-gray-800 mb-3 flex items-center gap-2">${createIcon('store', {size: 20}).outerHTML} Stores Near You</h2>`;
+            
+            const mapContainer = document.createElement('div');
+            mapContainer.id = 'map';
+            mapContainer.className = 'h-64 w-full rounded-lg shadow-md border border-gray-200 mb-4';
+            storesSection.appendChild(mapContainer);
+
+            const storeList = document.createElement('div');
+            storeList.className = 'space-y-3';
+            
+            if (product.stores && product.stores.length > 0) {
+                product.stores.forEach(store => {
+                    const storeCard = document.createElement('div');
+                    storeCard.className = 'bg-gray-50 border border-gray-200 p-3 rounded-lg flex justify-between items-center';
+                    
+                    const storeInfo = document.createElement('div');
+                    storeInfo.innerHTML = `<p class="font-semibold text-gray-900">${store.name}</p><p class="text-sm text-gray-600">${store.address}</p>`;
+                    
+                    const mapLink = document.createElement('a');
+                    mapLink.href = `https://www.google.com/maps?q=${store.lat},${store.lng}`;
+                    mapLink.target = '_blank';
+                    mapLink.className = 'bg-blue-500 text-white p-2 rounded-full hover:bg-blue-600 transition-colors';
+                    mapLink.title = 'Open in Google Maps';
+                    mapLink.appendChild(createIcon('map-pin', { size: 20, color: 'white' }));
+                    
+                    storeCard.append(storeInfo, mapLink);
+                    storeList.appendChild(storeCard);
+                });
+            } else {
+                storeList.innerHTML = `<p class="text-gray-500">No stores listed for this product yet.</p>`;
+            }
+
+            storesSection.appendChild(storeList);
+            content.appendChild(storesSection);
+            page.append(header, content);
+
+            setTimeout(() => {
+                if (document.getElementById('recipe-btn')) {
+                    document.getElementById('recipe-btn').onclick = async () => {
+                        const prompt = `Give me 3 simple recipe ideas or ways to use the Khmer product "${product.name}". For each idea, provide a short, simple description. Format the response as plain text, with each recipe on a new line starting with a number.`;
+                        const result = await callGeminiAPI(prompt);
+                        const formattedResult = result.replace(/\n/g, '<br>');
+                        showGeminiResultModal(`Ideas for ${product.name}`, formattedResult);
+                    };
+                }
+
+                if (document.getElementById('map') && product.stores && product.stores.length > 0) {
+                    const locations = product.stores.map(s => [s.lat, s.lng]);
+                    mapInstance = L.map('map').fitBounds(locations);
+                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 18,
+                    }).addTo(mapInstance);
+                    product.stores.forEach(store => {
+                        L.marker([store.lat, store.lng]).addTo(mapInstance).bindPopup(`<b>${store.name}</b><br>${store.address}`);
+                    });
+                } else if (document.getElementById('map')) {
+                    document.getElementById('map').innerHTML = '<div class="flex items-center justify-center h-full bg-gray-100 rounded-lg"><p class="text-gray-500">No store locations available.</p></div>';
+                }
+            }, 0);
+
+            return page;
+        }
+
+        function renderAddProductPage() {
+            const page = document.createElement('div');
+            
+            const header = document.createElement('header');
+            header.className = 'p-4 flex items-center gap-4 bg-white border-b sticky top-0 z-10';
+            const backButton = document.createElement('button');
+            backButton.appendChild(createIcon('x', {size: 24}));
+            backButton.onclick = () => navigateTo('home');
+            const title = document.createElement('h1');
+            title.className = 'text-xl font-bold text-gray-800';
+            title.textContent = 'Register New Product';
+            header.append(backButton, title);
+
+            const form = document.createElement('form');
+            form.id = 'add-product-form';
+            form.className = 'p-4 space-y-4';
+            form.onsubmit = (e) => {
+                e.preventDefault();
+                const formData = new FormData(e.target);
+                const newProduct = {
+                    id: Date.now(),
+                    name: formData.get('name'),
+                    category: formData.get('category'),
+                    barcode: formData.get('barcode'),
+                    description: formData.get('description'),
+                    imageUrl: 'https://placehold.co/400x400/cccccc/FFFFFF?text=New+Product',
+                    stores: [{ name: 'My Registered Store', address: formData.get('location'), lat: 11.562108, lng: 104.924233 }]
+                };
+                appState.products.unshift(newProduct);
+                navigateTo('home');
+            };
+
+            const createInput = (label, name, type, placeholder, required = true) => `<div class="flex flex-col"><label for="${name}" class="mb-1 font-medium text-gray-700">${label}</label><input type="${type}" id="${name}" name="${name}" placeholder="${placeholder}" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500" ${required ? 'required' : ''}></div>`;
+            const createTextarea = (label, name, placeholder) => `<div class="flex flex-col"><label for="${name}" class="mb-1 font-medium text-gray-700">${label}</label><div class="relative"><textarea id="${name}" name="${name}" placeholder="${placeholder}" rows="4" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"></textarea><button type="button" id="generate-desc-btn" class="absolute bottom-2 right-2 text-xs bg-amber-500 text-white font-semibold py-1 px-2 rounded-md hover:bg-amber-600 flex items-center gap-1">✨ Generate</button></div></div>`;
+            
+            form.innerHTML += createInput('Product Name', 'name', 'text', 'e.g., Kampot Pepper');
+            form.innerHTML += `<div><label for="barcode" class="mb-1 font-medium text-gray-700">Barcode</label><div class="flex gap-2"><input type="text" id="barcode-input" name="barcode" placeholder="Scan or enter barcode" class="flex-grow px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500" required><button type="button" id="scan-btn-form" class="btn-secondary flex items-center gap-2">${createIcon('camera', {size: 18}).outerHTML} Scan</button></div></div>`;
+            const categories = ['Food', 'Spices', 'Sweeteners', 'Crafts', 'Beverages', 'Snacks', 'Beauty', 'Other'];
+            let categoryOptions = categories.map(c => `<option value="${c}">${c}</option>`).join('');
+            form.innerHTML += `<div><label for="category" class="mb-1 font-medium text-gray-700">Category</label><select id="category" name="category" class="w-full px-3 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500">${categoryOptions}</select></div>`;
+            form.innerHTML += createTextarea('Description', 'description', 'A brief description of the product');
+            form.innerHTML += `<div><label for="location" class="mb-1 font-medium text-gray-700">Store Location / Address</label><div class="flex gap-2"><input type="text" id="location" name="location" placeholder="Enter store address" class="flex-grow px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500" required><button type="button" id="locate-btn" class="btn-secondary flex items-center gap-2">${createIcon('map-pin', {size: 18}).outerHTML}</button></div></div>`;
+            form.innerHTML += `<div><label class="mb-1 font-medium text-gray-700">Product Photo</label><div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-md"><div class="space-y-1 text-center">${createIcon('image', {size: 48, class: 'mx-auto text-gray-400'}).outerHTML}<div class="flex text-sm text-gray-600"><label for="file-upload" class="relative cursor-pointer bg-white rounded-md font-medium text-red-600 hover:text-red-500 focus-within:outline-none"><span>Upload a file</span><input id="file-upload" name="file-upload" type="file" class="sr-only"></label><p class="pl-1">or drag and drop</p></div><p class="text-xs text-gray-500">PNG, JPG, GIF up to 10MB</p></div></div></div>`;
+
+            const submitButton = document.createElement('button');
+            submitButton.type = 'submit';
+            submitButton.className = 'btn-primary w-full mt-4 py-3';
+            submitButton.textContent = 'Submit Product';
+            form.appendChild(submitButton);
+
+            page.append(header, form);
+
+            setTimeout(() => {
+                document.getElementById('scan-btn-form').onclick = () => startScanner((decodedText) => { document.getElementById('barcode-input').value = decodedText; });
+                document.getElementById('locate-btn').onclick = () => { document.getElementById('location').value = 'St 123, BKK1, Phnom Penh'; alert('Current Location Set (Simulated)'); };
+                document.getElementById('generate-desc-btn').onclick = async () => {
+                    const formEl = document.getElementById('add-product-form');
+                    const productName = formEl.elements['name'].value;
+                    const productCategory = formEl.elements['category'].value;
+                    if (!productName) {
+                        alert("Please enter a product name first.");
+                        return;
+                    }
+                    const prompt = `Write a short, appealing product description for a Khmer product named "${productName}" in the "${productCategory}" category. Highlight its traditional value and unique qualities. Make it sound authentic and appealing for both locals and tourists.`;
+                    const result = await callGeminiAPI(prompt);
+                    formEl.elements['description'].value = result;
+                };
+            }, 0);
+
+            return page;
+        }
+
+        function renderProfilePage() {
+            const page = document.createElement('div');
+            const user = appState.user;
+
+            const header = document.createElement('header');
+            header.className = 'bg-red-700 text-white p-4 shadow-md sticky top-0 z-10';
+            header.innerHTML = `<h1 class="text-2xl font-bold text-center">My Profile</h1>`;
+
+            const profileInfo = document.createElement('div');
+            profileInfo.className = 'p-6 flex flex-col items-center border-b border-gray-200';
+            profileInfo.innerHTML = `<img src="${user.avatarUrl}" alt="User Avatar" class="w-24 h-24 rounded-full shadow-md border-4 border-white mb-4 object-cover"><h2 class="text-2xl font-bold text-gray-800">${user.name}</h2><p class="text-md text-gray-500">${user.email}</p>`;
+
+            const myProductsSection = document.createElement('div');
+            myProductsSection.className = 'p-4';
+            myProductsSection.innerHTML = `<h3 class="text-lg font-semibold text-gray-800 mb-3 flex items-center gap-2">${createIcon('package', {size: 20}).outerHTML} My Registered Products</h3>`;
+
+            const myProductsList = document.createElement('div');
+            myProductsList.className = 'space-y-2';
+
+            const userProducts = appState.products.slice(0, 3);
+
+            if (userProducts.length > 0) {
+                userProducts.forEach(product => {
+                    const productItem = document.createElement('div');
+                    productItem.className = 'bg-gray-50 p-3 rounded-lg flex items-center justify-between hover:bg-gray-100 cursor-pointer';
+                    productItem.onclick = () => navigateTo('productDetail', { productId: product.id });
+                    productItem.innerHTML = `<div class="flex items-center gap-4"><img src="${product.imageUrl}" alt="${product.name}" class="w-12 h-12 rounded-md object-cover"><div><p class="font-semibold text-gray-800">${product.name}</p><p class="text-sm text-gray-500">${product.barcode}</p></div></div>${createIcon('chevron-right', {size: 20, class: 'text-gray-400'}).outerHTML}`;
+                    myProductsList.appendChild(productItem);
+                });
+            } else {
+                myProductsList.innerHTML = `<p class="text-gray-500 text-center py-4">You haven't registered any products yet.</p>`;
+            }
+
+            myProductsSection.appendChild(myProductsList);
+
+            const logoutButtonContainer = document.createElement('div');
+            logoutButtonContainer.className = 'p-4';
+            const logoutButton = document.createElement('button');
+            logoutButton.className = 'w-full btn-secondary flex items-center justify-center gap-2';
+            logoutButton.innerHTML = `${createIcon('log-out', {size: 18}).outerHTML} Logout`;
+            logoutButton.onclick = () => { alert('You have been logged out.'); navigateTo('home'); };
+            logoutButtonContainer.appendChild(logoutButton);
+
+            page.append(header, profileInfo, myProductsSection, logoutButtonContainer);
+            return page;
+        }
+
+        function renderBottomNav() {
+            const nav = document.createElement('nav');
+            nav.className = 'fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-gray-200 flex justify-around py-2 z-20';
+            
+            const createNavItem = (iconName, label, pageName) => {
+                const item = document.createElement('button');
+                const isActive = appState.currentPage === pageName;
+                item.className = `flex flex-col items-center gap-1 w-20 ${isActive ? 'text-red-600' : 'text-gray-500'}`;
+                item.onclick = () => navigateTo(pageName);
+                
+                const icon = createIcon(iconName, { size: 24, color: isActive ? '#dc2626' : '#6b7280' });
+                const text = document.createElement('span');
+                text.className = 'text-xs font-medium';
+                text.textContent = label;
+                
+                item.append(icon, text);
+                return item;
+            };
+
+            const homeItem = createNavItem('layout-grid', 'Home', 'home');
+            
+            const scanItem = document.createElement('button');
+            scanItem.className = 'flex flex-col items-center gap-1 w-20 text-gray-500';
+            scanItem.innerHTML = `<div class="bg-red-600 p-3 rounded-full -mt-6 shadow-lg">${createIcon('scan-line', {size: 28, color: 'white'}).outerHTML}</div><span class="text-xs font-medium mt-1">Scan</span>`;
+            scanItem.onclick = () => startScanner((decodedText) => { appState.searchTerm = decodedText; navigateTo('home'); });
+
+            const profileItem = createNavItem('user-circle', 'Profile', 'profile');
+
+            nav.append(homeItem, scanItem, profileItem);
+            return nav;
+        }
+
+        // --- INITIALIZATION ---
+        window.onload = () => {
+            render();
+        };
+    </script>
+
+</body>
+</html>
